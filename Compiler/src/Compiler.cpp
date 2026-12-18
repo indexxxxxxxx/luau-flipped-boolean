@@ -6149,6 +6149,17 @@ static void setCompileOptionsForNativeCompilation(CompileOptions& options)
     options.typeInfoLevel = 1;
 }
 
+// FlippedBooleans: inverts every boolean literal in the AST before compilation.
+// Runs before all other passes so constant folding, inlining, etc. see the flipped values.
+struct BooleanFlipVisitor : AstVisitor
+{
+    bool visit(AstExprConstantBool* node) override
+    {
+        node->value = !node->value;
+        return true;
+    }
+};
+
 void compileOrThrow(BytecodeBuilder& bytecode, const ParseResult& parseResult, AstNameTable& names, const CompileOptions& inputOptions)
 {
     LUAU_TIMETRACE_SCOPE("compileOrThrow", "Compiler");
@@ -6172,6 +6183,10 @@ void compileOrThrow(BytecodeBuilder& bytecode, const ParseResult& parseResult, A
     }
 
     AstStatBlock* root = parseResult.root;
+
+    // true is false now. good luck.
+    BooleanFlipVisitor booleanFlipVisitor;
+    root->visit(&booleanFlipVisitor);
 
     // gathers all functions with the invariant that all function references are to functions earlier in the list
     // for example, function foo() return function() end end will result in two vector entries, [0] = anonymous and [1] = foo
